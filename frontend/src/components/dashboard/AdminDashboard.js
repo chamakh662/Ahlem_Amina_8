@@ -18,6 +18,14 @@ const AdminDashboard = () => {
   const [productsLoading, setProductsLoading] = useState(false);
   const [productsError, setProductsError] = useState('');
   const [inboxMessages, setInboxMessages] = useState([]);
+  const [salesPoints, setSalesPoints] = useState([]);
+  const [salesProducts, setSalesProducts] = useState([]);
+  const [salesLoading, setSalesLoading] = useState(false);
+  const [salesError, setSalesError] = useState('');
+  const [editingPointId, setEditingPointId] = useState(null);
+  const [pointForm, setPointForm] = useState({ nom: '', adresse: '' });
+  /** productId -> pointId sélectionné pour associer un point au produit */
+  const [addPointForProduct, setAddPointForProduct] = useState({});
 
   //  CHARGER LES UTILISATEURS AU MONTAGE
   useEffect(() => {
@@ -65,6 +73,7 @@ const AdminDashboard = () => {
   useEffect(() => {
     if (activeTab === 'products') fetchPendingProducts();
     if (activeTab === 'validations') fetchValidatedProducts();
+    if (activeTab === 'sales') fetchSalesPoints();
     if (activeTab === 'reports') {
       const allMessages = JSON.parse(localStorage.getItem(MESSAGES_STORAGE_KEY) || '[]');
       const inbox = allMessages
@@ -74,6 +83,153 @@ const AdminDashboard = () => {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTab]);
+
+  const fetchSalesPoints = async () => {
+    setSalesError('');
+    setSalesLoading(true);
+    try {
+      const [pointsRes, productsRes] = await Promise.all([
+        fetch('/api/pointDeVente'),
+        fetch('/api/produits')
+      ]);
+      const pointsData = await pointsRes.json().catch(() => ({}));
+      const productsData = await productsRes.json().catch(() => ({}));
+      if (!pointsRes.ok) throw new Error(pointsData.message || 'Erreur chargement points de vente');
+      if (!productsRes.ok) throw new Error(productsData.message || 'Erreur chargement produits');
+      setSalesPoints(Array.isArray(pointsData) ? pointsData : []);
+      setSalesProducts(Array.isArray(productsData) ? productsData : []);
+    } catch (err) {
+      setSalesError(err.message || 'Erreur');
+    } finally {
+      setSalesLoading(false);
+    }
+  };
+
+  const handleAddPoint = async (e) => {
+    e.preventDefault();
+    if (!pointForm.nom.trim() || !pointForm.adresse.trim()) {
+      alert('Veuillez renseigner nom et adresse.');
+      return;
+    }
+    setSalesError('');
+    setSalesLoading(true);
+    try {
+      const res = await fetch('/api/pointDeVente', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ nom: pointForm.nom.trim(), adresse: pointForm.adresse.trim() })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.message || 'Erreur ajout point de vente');
+      setPointForm({ nom: '', adresse: '' });
+      await fetchSalesPoints();
+      alert('Point de vente ajouté ✅');
+    } catch (err) {
+      setSalesError(err.message || 'Erreur');
+    } finally {
+      setSalesLoading(false);
+    }
+  };
+
+  const startEditPoint = (p) => {
+    setEditingPointId(p._id);
+    setPointForm({ nom: p.nom || '', adresse: p.adresse || '' });
+  };
+
+  const cancelEditPoint = () => {
+    setEditingPointId(null);
+    setPointForm({ nom: '', adresse: '' });
+  };
+
+  const handleUpdatePoint = async (pointId) => {
+    if (!pointForm.nom.trim() || !pointForm.adresse.trim()) {
+      alert('Veuillez renseigner nom et adresse.');
+      return;
+    }
+    setSalesError('');
+    setSalesLoading(true);
+    try {
+      const res = await fetch(`/api/pointDeVente/${pointId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ nom: pointForm.nom.trim(), adresse: pointForm.adresse.trim() })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.message || 'Erreur modification point de vente');
+      cancelEditPoint();
+      await fetchSalesPoints();
+      alert('Point de vente mis à jour ✅');
+    } catch (err) {
+      setSalesError(err.message || 'Erreur');
+    } finally {
+      setSalesLoading(false);
+    }
+  };
+
+  const handleDeletePoint = async (pointId) => {
+    if (!window.confirm('Supprimer ce point de vente ?')) return;
+    setSalesError('');
+    setSalesLoading(true);
+    try {
+      const res = await fetch(`/api/pointDeVente/${pointId}`, { method: 'DELETE' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.message || 'Erreur suppression point de vente');
+      await fetchSalesPoints();
+      alert('Point de vente supprimé ❌');
+    } catch (err) {
+      setSalesError(err.message || 'Erreur');
+    } finally {
+      setSalesLoading(false);
+    }
+  };
+
+  const getProductPointIds = (prod) => {
+    if (!Array.isArray(prod.pointsDeVente)) return [];
+    return prod.pointsDeVente
+      .map((pv) => (typeof pv === 'string' ? pv : pv?._id))
+      .filter(Boolean)
+      .map(String);
+  };
+
+  const updateProductPointsDeVente = async (productId, newPointIds) => {
+    setSalesError('');
+    setSalesLoading(true);
+    try {
+      const res = await fetch(`/api/produits/${productId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pointsDeVente: newPointIds })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.message || 'Erreur mise à jour du produit');
+      await fetchSalesPoints();
+      alert('Points de vente du produit mis à jour ✅');
+    } catch (err) {
+      setSalesError(err.message || 'Erreur');
+    } finally {
+      setSalesLoading(false);
+    }
+  };
+
+  const removePointFromProduct = (prod, pointId) => {
+    const ids = getProductPointIds(prod).filter((id) => String(id) !== String(pointId));
+    updateProductPointsDeVente(prod._id, ids);
+  };
+
+  const addPointToProduct = (prod) => {
+    const selected = addPointForProduct[prod._id];
+    if (!selected) {
+      alert('Choisissez un point de vente à associer.');
+      return;
+    }
+    const ids = getProductPointIds(prod);
+    if (ids.includes(String(selected))) {
+      alert('Ce point est déjà associé à ce produit.');
+      return;
+    }
+    updateProductPointsDeVente(prod._id, [...ids, selected]);
+    setAddPointForProduct((prev) => ({ ...prev, [prod._id]: '' }));
+  };
 
   const handleApproveProduct = async (productId) => {
     if (!window.confirm('Accepter ce produit ?')) return;
@@ -746,14 +902,172 @@ const AdminDashboard = () => {
           </div>
         )}
 
-        {/* AUTRES TABS (Placeholder) */}
-        {['sales'].includes(activeTab) && (
+        {/* TAB: POINTS DE VENTE */}
+        {activeTab === 'sales' && (
           <div style={styles.placeholderContent}>
-            <h2>Gestion : {activeTab}</h2>
-            <p>Le contenu de gestion pour {activeTab} s'affichera ici.</p>
-            <button style={styles.actionButton}>+ Nouvelle Action</button>
+            <div style={styles.productsHeader}>
+              <div>
+                <h2 style={{ margin: 0 }}>🏪 Points de vente</h2>
+                <p style={{ margin: '6px 0 0', color: '#64748b' }}>
+                  Gérer les points de vente ajoutés par fournisseur/agent.
+                </p>
+              </div>
+              <button onClick={fetchSalesPoints} style={styles.actionButton}>↻ Actualiser</button>
+            </div>
+
+            {salesError && <div style={styles.errorBox}>{salesError}</div>}
+
+            <form onSubmit={editingPointId ? (e) => { e.preventDefault(); handleUpdatePoint(editingPointId); } : handleAddPoint} style={styles.salesForm}>
+              <div style={styles.salesFormGrid}>
+                <input
+                  type="text"
+                  placeholder="Nom du point de vente"
+                  value={pointForm.nom}
+                  onChange={(e) => setPointForm({ ...pointForm, nom: e.target.value })}
+                  style={styles.salesInput}
+                  required
+                />
+                <input
+                  type="text"
+                  placeholder="Adresse"
+                  value={pointForm.adresse}
+                  onChange={(e) => setPointForm({ ...pointForm, adresse: e.target.value })}
+                  style={styles.salesInput}
+                  required
+                />
+                <button type="submit" style={styles.btnActionPrimary} disabled={salesLoading}>
+                  {editingPointId ? '💾 Enregistrer' : '+ Ajouter'}
+                </button>
+                {editingPointId && (
+                  <button type="button" onClick={cancelEditPoint} style={styles.btnActionSecondary}>
+                    Annuler
+                  </button>
+                )}
+              </div>
+            </form>
+
+            {salesLoading ? (
+              <div style={styles.loadingBox}>Chargement…</div>
+            ) : (
+              <>
+                <h3 style={styles.salesSectionTitle}>Liste des points de vente</h3>
+                {salesPoints.length === 0 ? (
+                  <div style={styles.loadingBox}>Aucun point de vente enregistré.</div>
+                ) : (
+                  <div style={styles.salesList}>
+                    {salesPoints.map((p) => (
+                      <div key={p._id} style={styles.salesCard}>
+                        <div>
+                          <div style={styles.salesName}>{p.nom}</div>
+                          <div style={styles.salesAddress}>{p.adresse}</div>
+                          <div style={styles.salesProductsText}>
+                            Produits: {
+                              salesProducts
+                                .filter((prod) =>
+                                  Array.isArray(prod.pointsDeVente) &&
+                                  prod.pointsDeVente.some((pv) => {
+                                    const pvId = typeof pv === 'string' ? pv : pv?._id;
+                                    return String(pvId) === String(p._id);
+                                  })
+                                )
+                                .map((prod) => prod.nom)
+                                .filter(Boolean)
+                                .join(', ') || 'Aucun produit lié'
+                            }
+                          </div>
+                        </div>
+                        <div style={styles.salesActions}>
+                          <button type="button" onClick={() => startEditPoint(p)} style={styles.btnActionSecondary}>✏️ Modifier</button>
+                          <button type="button" onClick={() => handleDeletePoint(p._id)} style={styles.btnActionDanger}>🗑️ Supprimer</button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <h3 style={{ ...styles.salesSectionTitle, marginTop: '2rem' }}>
+                  Par produit — points de vente associés
+                </h3>
+                <p style={styles.salesHelpText}>
+                  Pour chaque produit, vous pouvez retirer un point (✕) ou en associer un nouveau depuis la liste.
+                </p>
+                {salesProducts.length === 0 ? (
+                  <div style={styles.loadingBox}>Aucun produit.</div>
+                ) : (
+                  <div style={styles.salesByProductList}>
+                    {[...salesProducts]
+                      .sort((a, b) => String(a.nom || '').localeCompare(String(b.nom || ''), 'fr'))
+                      .map((prod) => {
+                        const linkedIds = getProductPointIds(prod);
+                        return (
+                          <div key={prod._id} style={styles.salesProductCard}>
+                            <div style={styles.salesProductHeader}>
+                              <strong style={styles.salesProductName}>{prod.nom || 'Sans nom'}</strong>
+                              <span style={styles.salesProductMeta}>
+                                {prod.status === 'approved' ? '✅ Validé' : prod.status === 'pending' ? '⏳ En attente' : prod.status === 'rejected' ? '❌ Rejeté' : ''}
+                              </span>
+                            </div>
+                            <div style={styles.salesChipsRow}>
+                              {linkedIds.length === 0 ? (
+                                <span style={styles.salesProductsText}>Aucun point de vente associé.</span>
+                              ) : (
+                                linkedIds.map((pid) => {
+                                  const pv = salesPoints.find((x) => String(x._id) === String(pid));
+                                  return (
+                                    <span key={pid} style={styles.salesChip}>
+                                      {pv ? `${pv.nom} (${pv.adresse})` : pid}
+                                      <button
+                                        type="button"
+                                        title="Retirer ce point du produit"
+                                        onClick={() => removePointFromProduct(prod, pid)}
+                                        style={styles.salesChipRemove}
+                                      >
+                                        ✕
+                                      </button>
+                                    </span>
+                                  );
+                                })
+                              )}
+                            </div>
+                            <div style={styles.salesAssociateRow}>
+                              <select
+                                value={addPointForProduct[prod._id] || ''}
+                                onChange={(e) =>
+                                  setAddPointForProduct((prev) => ({
+                                    ...prev,
+                                    [prod._id]: e.target.value
+                                  }))
+                                }
+                                style={styles.salesSelect}
+                              >
+                                <option value="">— Choisir un point de vente à associer —</option>
+                                {salesPoints
+                                  .filter((pv) => !linkedIds.includes(String(pv._id)))
+                                  .map((pv) => (
+                                    <option key={pv._id} value={pv._id}>
+                                      {pv.nom} — {pv.adresse}
+                                    </option>
+                                  ))}
+                              </select>
+                              <button
+                                type="button"
+                                onClick={() => addPointToProduct(prod)}
+                                style={styles.btnActionPrimary}
+                                disabled={salesLoading}
+                              >
+                                + Associer
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                  </div>
+                )}
+              </>
+            )}
           </div>
         )}
+
       </main>
 
       {/* 🔴 MODAL DÉTAILS UTILISATEUR */}
@@ -1389,6 +1703,121 @@ const styles = {
   adminMessageHeader: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px' },
   adminMessageMeta: { color: '#64748b', fontSize: '0.8rem' },
   adminMessageText: { marginTop: '8px', marginBottom: '8px', color: '#1e293b', whiteSpace: 'pre-wrap' },
+  salesForm: {
+    marginTop: '1rem',
+    marginBottom: '1rem',
+    backgroundColor: '#f8fafc',
+    border: '1px solid #e2e8f0',
+    borderRadius: '0.75rem',
+    padding: '1rem'
+  },
+  salesFormGrid: {
+    display: 'grid',
+    gridTemplateColumns: '1fr 1fr auto auto',
+    gap: '0.75rem',
+    alignItems: 'center'
+  },
+  salesInput: {
+    padding: '0.75rem',
+    borderRadius: '0.5rem',
+    border: '1px solid #cbd5e1',
+    backgroundColor: 'white',
+    fontSize: '0.9rem'
+  },
+  salesList: { display: 'flex', flexDirection: 'column', gap: '0.75rem', marginTop: '1rem' },
+  salesCard: {
+    display: 'flex',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: '1rem',
+    border: '1px solid #e2e8f0',
+    borderRadius: '0.75rem',
+    padding: '0.9rem 1rem',
+    backgroundColor: '#ffffff'
+  },
+  salesName: { fontSize: '1rem', fontWeight: '700', color: '#0f172a' },
+  salesAddress: { marginTop: '0.25rem', fontSize: '0.85rem', color: '#64748b' },
+  salesProductsText: { marginTop: '0.4rem', fontSize: '0.85rem', color: '#1e293b' },
+  salesActions: { display: 'flex', gap: '0.5rem' },
+  btnActionPrimary: {
+    padding: '0.7rem 1rem',
+    borderRadius: '0.5rem',
+    border: 'none',
+    cursor: 'pointer',
+    backgroundColor: '#16a34a',
+    color: 'white',
+    fontWeight: '700'
+  },
+  btnActionSecondary: {
+    padding: '0.7rem 1rem',
+    borderRadius: '0.5rem',
+    border: '1px solid #cbd5e1',
+    cursor: 'pointer',
+    backgroundColor: 'white',
+    color: '#334155',
+    fontWeight: '600'
+  },
+  btnActionDanger: {
+    padding: '0.7rem 1rem',
+    borderRadius: '0.5rem',
+    border: 'none',
+    cursor: 'pointer',
+    backgroundColor: '#ef4444',
+    color: 'white',
+    fontWeight: '700'
+  },
+  salesSectionTitle: {
+    margin: '1.25rem 0 0.5rem',
+    fontSize: '1.1rem',
+    fontWeight: '800',
+    color: '#0f172a',
+    textAlign: 'left'
+  },
+  salesHelpText: {
+    margin: '0 0 1rem',
+    fontSize: '0.9rem',
+    color: '#64748b',
+    textAlign: 'left'
+  },
+  salesByProductList: { display: 'flex', flexDirection: 'column', gap: '1rem', marginTop: '0.5rem' },
+  salesProductCard: {
+    border: '1px solid #e2e8f0',
+    borderRadius: '0.75rem',
+    padding: '1rem',
+    backgroundColor: '#fafafa',
+    textAlign: 'left'
+  },
+  salesProductHeader: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' },
+  salesProductName: { fontSize: '1rem', color: '#0f172a' },
+  salesProductMeta: { fontSize: '0.8rem', color: '#64748b' },
+  salesChipsRow: { display: 'flex', flexWrap: 'wrap', gap: '0.5rem', marginTop: '0.75rem', alignItems: 'center' },
+  salesChip: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: '0.35rem',
+    padding: '0.35rem 0.6rem',
+    backgroundColor: '#e0f2fe',
+    borderRadius: '999px',
+    fontSize: '0.8rem',
+    color: '#0c4a6e'
+  },
+  salesChipRemove: {
+    border: 'none',
+    background: 'transparent',
+    cursor: 'pointer',
+    fontSize: '0.85rem',
+    padding: '0 0.15rem',
+    color: '#dc2626'
+  },
+  salesAssociateRow: { display: 'flex', gap: '0.5rem', marginTop: '0.75rem', flexWrap: 'wrap', alignItems: 'center' },
+  salesSelect: {
+    flex: 1,
+    minWidth: '220px',
+    padding: '0.6rem',
+    borderRadius: '0.5rem',
+    border: '1px solid #cbd5e1',
+    fontSize: '0.9rem'
+  },
   actionButton: {
     marginTop: '1rem',
     padding: '0.75rem 1.5rem',

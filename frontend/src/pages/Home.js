@@ -1,6 +1,11 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import FavoritesModal from '../components/home/FavoritesModal';
+import HistoryModal from '../components/home/HistoryModal';
+import ProfileModal from '../components/home/ProfileModal';
+import CommentsModal from '../components/home/CommentsModal';
+import ChatbotSection from '../components/home/ChatbotSection';
 
 const Home = () => {
   const { user, logout, updateUser } = useAuth();
@@ -487,376 +492,61 @@ const Home = () => {
 
   return (
     <div style={styles.page}>
-      {/* 🔴 MODAL FAVORIS - NOUVEAU */}
-      {showFavorites && user && (
-        <div style={styles.modalOverlay} onClick={() => setShowFavorites(false)}>
-          <div style={styles.favoritesModalContent} onClick={(e) => e.stopPropagation()}>
-            <div style={styles.modalHeader}>
-              <h2 style={styles.modalTitle}>❤️ Mes Favoris</h2>
-              <button onClick={() => setShowFavorites(false)} style={styles.closeBtn}>✕</button>
-            </div>
-            
-            {favorites.length === 0 ? (
-              <div style={styles.noFavorites}>
-                <span style={styles.noFavoritesIcon}>🤍</span>
-                <h3 style={styles.noFavoritesTitle}>Aucun favori</h3>
-                <p style={styles.noFavoritesText}>
-                  Ajoutez des produits à vos favoris pour les retrouver facilement !
-                </p>
-                <button
-                  onClick={() => setShowFavorites(false)}
-                  style={styles.btnBrowseProducts}
-                >
-                  🛒 Parcourir les produits
-                </button>
-              </div>
-            ) : (
-              <>
-                <div style={styles.favoritesHeader}>
-                  <span style={styles.favoritesCount}>{favorites.length} produit(s)</span>
-                  <button onClick={clearAllFavorites} style={styles.btnClearAll}>
-                    🗑️ Tout supprimer
-                  </button>
-                </div>
-                
-                <div style={styles.favoritesList}>
-                  {favorites.map((product) => (
-                    <div key={product.id_produit} style={styles.favoriteCard}>
-                      <div style={styles.favoriteHeader}>
-                        {String(product.image || '').startsWith('data:image') || String(product.image || '').startsWith('http') ? (
-                          <img src={product.image} alt={product.nom} style={styles.favoriteImage} />
-                        ) : (
-                          <span style={styles.favoriteEmoji}>{product.image}</span>
-                        )}
-                        <div style={styles.favoriteInfo}>
-                          <h3 style={styles.favoriteName}>{product.nom}</h3>
-                          <p style={styles.favoriteOrigin}>📍 {product.origine}</p>
-                        </div>
-                        <button
-                          onClick={() => removeFavorite(product.id_produit)}
-                          style={styles.btnRemoveFavorite}
-                          title="Retirer des favoris"
-                        >
-                          🗑️
-                        </button>
-                      </div>
-                      
-                      <div style={styles.favoriteStats}>
-                        <div style={styles.favoriteStat}>
-                          <span style={styles.favoriteStatLabel}>Score Bio</span>
-                          <span style={{
-                            ...styles.favoriteStatValue,
-                            backgroundColor: getScoreColor(product.scoreBio)
-                          }}>
-                            {product.scoreBio}
-                          </span>
-                        </div>
-                        <div style={styles.favoriteStat}>
-                          <span style={styles.favoriteStatLabel}>Risque</span>
-                          <span style={{
-                            ...styles.favoriteStatValue,
-                            color: getRiskColor(product.risque)
-                          }}>
-                            {product.risque}
-                          </span>
-                        </div>
-                        <div style={styles.favoriteStat}>
-                          <span style={styles.favoriteStatLabel}>Note</span>
-                          <div style={styles.favoriteRating}>
-                            <span style={styles.favoriteRatingScore}>
-                              {getAverageRating(product.id_produit)}
-                            </span>
-                            {renderStars(Math.round(getAverageRating(product.id_produit)))}
-                          </div>
-                        </div>
-                      </div>
-                      
-                      <div style={styles.favoriteActions}>
-                        <button
-                          onClick={() => {
-                            setShowFavorites(false);
-                            openCommentsModal(product);
-                          }}
-                          style={styles.btnFavoriteComments}
-                        >
-                          💬 Voir les avis
-                        </button>
-                        <button
-                          onClick={() => {
-                            setShowFavorites(false);
-                            handleViewProduct(product);
-                          }}
-                          style={styles.btnFavoriteView}
-                        >
-                          👁️ Voir le produit
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </>
-            )}
-          </div>
-        </div>
-      )}
+      <FavoritesModal
+        showFavorites={showFavorites}
+        user={user}
+        setShowFavorites={setShowFavorites}
+        favorites={favorites}
+        clearAllFavorites={clearAllFavorites}
+        removeFavorite={removeFavorite}
+        getScoreColor={getScoreColor}
+        getRiskColor={getRiskColor}
+        getAverageRating={getAverageRating}
+        renderStars={renderStars}
+        openCommentsModal={openCommentsModal}
+        handleViewProduct={handleViewProduct}
+      />
 
-      {/* 🔴 MODAL HISTORIQUE - NOUVEAU */}
-      {showHistory && user && (
-        <div style={styles.modalOverlay} onClick={() => setShowHistory(false)}>
-          <div style={styles.historyModalContent} onClick={(e) => e.stopPropagation()}>
-            <div style={styles.modalHeader}>
-              <h2 style={styles.modalTitle}>📋 Mon Historique</h2>
-              <button onClick={() => setShowHistory(false)} style={styles.closeBtn}>✕</button>
-            </div>
+      <HistoryModal
+        showHistory={showHistory}
+        user={user}
+        setShowHistory={setShowHistory}
+        searchHistory={searchHistory}
+        clearAllHistory={clearAllHistory}
+        setSearchQuery={setSearchQuery}
+        removeHistoryItem={removeHistoryItem}
+      />
 
-            {searchHistory.length === 0 ? (
-              <div style={styles.noHistory}>
-                <span style={styles.noHistoryIcon}>🕘</span>
-                <h3 style={styles.noHistoryTitle}>Aucun historique</h3>
-                <p style={styles.noHistoryText}>
-                  Faites une recherche ou consultez un produit pour voir l’historique ici.
-                </p>
-                <button
-                  onClick={() => {
-                    setShowHistory(false);
-                    setTimeout(() => {
-                      document.getElementById('search')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                    }, 100);
-                  }}
-                  style={styles.btnBrowseProducts}
-                >
-                  🔍 Rechercher un produit
-                </button>
-              </div>
-            ) : (
-              <>
-                <div style={styles.historyHeader}>
-                  <span style={styles.historyCount}>{searchHistory.length} recherche(s)</span>
-                  <button onClick={clearAllHistory} style={styles.btnClearAll}>
-                    🗑️ Tout supprimer
-                  </button>
-                </div>
+      <ProfileModal
+        showProfile={showProfile}
+        user={user}
+        setShowProfile={setShowProfile}
+        profileForm={profileForm}
+        setProfileForm={setProfileForm}
+        handleProfileUpdate={handleProfileUpdate}
+      />
 
-                <div style={styles.historyItems}>
-                  {searchHistory.map((h) => (
-                    <div key={h.id} style={styles.historyItem}>
-                      <div style={styles.historyItemMain}>
-                        <div style={styles.historyItemQuery}>{h.query}</div>
-                        <div style={styles.historyItemDate}>
-                          {h.date ? new Date(h.date).toLocaleString('fr-FR') : ''}
-                        </div>
-                      </div>
-                      <div style={styles.historyItemActions}>
-                        <button
-                          onClick={() => {
-                            setShowHistory(false);
-                            setSearchQuery(h.query);
-                            setTimeout(() => {
-                              document.getElementById('products-section')?.scrollIntoView({ behavior: 'smooth' });
-                            }, 100);
-                          }}
-                          style={styles.btnHistoryUse}
-                          title="Relancer la recherche"
-                        >
-                          🔍
-                        </button>
-                        <button
-                          onClick={() => removeHistoryItem(h.id)}
-                          style={styles.btnHistoryDelete}
-                          title="Supprimer"
-                        >
-                          🗑️
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* MODAL PROFIL */}
-      {showProfile && user && (
-        <div style={styles.modalOverlay} onClick={() => setShowProfile(false)}>
-          <div style={styles.modalContent} onClick={(e) => e.stopPropagation()}>
-            <div style={styles.modalHeader}>
-              <h2 style={styles.modalTitle}>👤 Mon Profil</h2>
-              <button onClick={() => setShowProfile(false)} style={styles.closeBtn}>✕</button>
-            </div>
-            <form onSubmit={handleProfileUpdate} style={styles.profileForm}>
-              <div style={styles.formGroup}>
-                <label style={styles.formLabel}>Prénom</label>
-                <input
-                  type="text"
-                  value={profileForm.prenom}
-                  onChange={(e) => setProfileForm({...profileForm, prenom: e.target.value})}
-                  style={styles.formInput}
-                  required
-                />
-              </div>
-              <div style={styles.formGroup}>
-                <label style={styles.formLabel}>Nom</label>
-                <input
-                  type="text"
-                  value={profileForm.nom}
-                  onChange={(e) => setProfileForm({...profileForm, nom: e.target.value})}
-                  style={styles.formInput}
-                  required
-                />
-              </div>
-              <div style={styles.formGroup}>
-                <label style={styles.formLabel}>Email</label>
-                <input
-                  type="email"
-                  value={profileForm.email}
-                  onChange={(e) => setProfileForm({...profileForm, email: e.target.value})}
-                  style={styles.formInput}
-                  required
-                />
-              </div>
-              {(user.role === 'consommateur' || user.role === 'agent') && (
-                <div style={styles.formGroup}>
-                  <label style={styles.formLabel}>Adresse</label>
-                  <input
-                    type="text"
-                    value={profileForm.adresse}
-                    onChange={(e) => setProfileForm({...profileForm, adresse: e.target.value})}
-                    style={styles.formInput}
-                    placeholder="Votre adresse"
-                  />
-                </div>
-              )}
-              <div style={styles.profileInfo}>
-                <p><strong>Rôle:</strong> {user.role}</p>
-                <p><strong>Membre depuis:</strong> {new Date().toLocaleDateString()}</p>
-              </div>
-              <button type="submit" style={styles.btnSave}>
-                💾 Enregistrer
-              </button>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* 🔴 MODAL COMMENTAIRES */}
-      {showCommentsModal && selectedProduct && (
-        <div style={styles.modalOverlay} onClick={() => setShowCommentsModal(false)}>
-          <div style={styles.commentsModalContent} onClick={(e) => e.stopPropagation()}>
-            <div style={styles.modalHeader}>
-              <h2 style={styles.modalTitle}>
-                💬 Commentaires - {selectedProduct.nom}
-              </h2>
-              <button onClick={() => setShowCommentsModal(false)} style={styles.closeBtn}>✕</button>
-            </div>
-            {/* Note moyenne */}
-            <div style={styles.averageRating}>
-              <span style={styles.averageScore}>{getAverageRating(selectedProduct.id_produit)}</span>
-              {renderStars(Math.round(getAverageRating(selectedProduct.id_produit)))}
-              <span style={styles.totalComments}>
-                ({getProductComments(selectedProduct.id_produit).length} avis)
-              </span>
-            </div>
-            {/* Formulaire d'ajout */}
-            {user && user.role === 'consommateur' && (
-              <div style={styles.addCommentForm}>
-                <h3 style={styles.formTitle}>Ajouter un commentaire</h3>
-                <div style={styles.ratingSelector}>
-                  <label>Votre note : </label>
-                  {renderStars(newRating, true, setNewRating)}
-                </div>
-                <textarea
-                  value={newComment}
-                  onChange={(e) => setNewComment(e.target.value)}
-                  placeholder="Partagez votre expérience sur ce produit..."
-                  style={styles.commentTextarea}
-                  rows="3"
-                />
-                <button
-                  onClick={() => handleAddComment(selectedProduct.id_produit, selectedProduct.nom)}
-                  style={styles.btnSubmitComment}
-                >
-                  Publier mon avis
-                </button>
-              </div>
-            )}
-            {/* Liste des commentaires */}
-            <div style={styles.commentsList}>
-              <h3 style={styles.formTitle}>
-                {getProductComments(selectedProduct.id_produit).length} commentaire(s)
-              </h3>
-              {getProductComments(selectedProduct.id_produit).length === 0 ? (
-                <p style={styles.noComment}>Soyez le premier à donner votre avis !</p>
-              ) : (
-                getProductComments(selectedProduct.id_produit)
-                  .sort((a, b) => new Date(b.date) - new Date(a.date))
-                  .map((comment) => (
-                    <div key={comment.id} style={styles.commentCard}>
-                      <div style={styles.commentHeader}>
-                        <div style={styles.commentAuthor}>
-                          <span style={styles.authorName}>{comment.nom_utilisateur}</span>
-                          {renderStars(comment.note)}
-                        </div>
-                        <div style={styles.commentDate}>
-                          {new Date(comment.date).toLocaleDateString('fr-FR')}
-                          {comment.dateModification && (
-                            <span style={styles.editedBadge}> (modifié)</span>
-                          )}
-                        </div>
-                      </div>
-                      <p style={styles.commentText}>
-                        {editingCommentId === comment.id ? (
-                          <textarea
-                            value={editCommentText}
-                            onChange={(e) => setEditCommentText(e.target.value)}
-                            style={styles.editTextarea}
-                            rows="2"
-                          />
-                        ) : (
-                          comment.texte
-                        )}
-                      </p>
-                      {editingCommentId === comment.id ? (
-                        <div style={styles.commentActions}>
-                          <button
-                            onClick={() => handleSaveEdit(comment.id)}
-                            style={styles.btnSaveEdit}
-                          >
-                            ✓ Enregistrer
-                          </button>
-                          <button
-                            onClick={() => setEditingCommentId(null)}
-                            style={styles.btnCancelEdit}
-                          >
-                            ✕ Annuler
-                          </button>
-                        </div>
-                      ) : (
-                        user && (comment.id_utilisateur === user.id || user.role === 'administrateur') && (
-                          <div style={styles.commentActions}>
-                            <button
-                              onClick={() => handleEditComment(comment.id)}
-                              style={styles.btnEdit}
-                            >
-                              ✏️ Modifier
-                            </button>
-                            <button
-                              onClick={() => handleDeleteComment(comment.id)}
-                              style={styles.btnDelete}
-                            >
-                              🗑️ Supprimer
-                            </button>
-                          </div>
-                        )
-                      )}
-                    </div>
-                  ))
-              )}
-            </div>
-          </div>
-        </div>
-      )}
+      <CommentsModal
+        showCommentsModal={showCommentsModal}
+        selectedProduct={selectedProduct}
+        setShowCommentsModal={setShowCommentsModal}
+        getAverageRating={getAverageRating}
+        renderStars={renderStars}
+        getProductComments={getProductComments}
+        user={user}
+        newRating={newRating}
+        setNewRating={setNewRating}
+        newComment={newComment}
+        setNewComment={setNewComment}
+        handleAddComment={handleAddComment}
+        editingCommentId={editingCommentId}
+        editCommentText={editCommentText}
+        setEditCommentText={setEditCommentText}
+        handleSaveEdit={handleSaveEdit}
+        setEditingCommentId={setEditingCommentId}
+        handleEditComment={handleEditComment}
+        handleDeleteComment={handleDeleteComment}
+      />
 
       {/* NAVBAR */}
       <nav style={styles.navbar}>
@@ -1074,48 +764,13 @@ const Home = () => {
         </div>
       </section>
 
-      {/* CHATBOT SECTION */}
-      <section style={styles.sectionAlt}>
-        <div style={styles.sectionContainer}>
-          <h2 style={styles.sectionTitle}>Assistant Intelligent</h2>
-          <div style={styles.chatbotBox}>
-            <div style={styles.chatbotHeader}>
-              <div style={styles.chatbotTitle}>
-                <span>🤖</span><span>BioScan Assistant</span>
-              </div>
-              <span style={styles.onlineStatus}>● En ligne</span>
-            </div>
-            <div style={styles.chatMessages}>
-              {chatHistory.map((msg, idx) => (
-                <div key={idx} style={msg.sender === 'bot' ? styles.botMsg : styles.userMsg}>
-                  {msg.text}
-                </div>
-              ))}
-            </div>
-            <form onSubmit={handleChatSubmit} style={styles.chatInputBox}>
-              <input
-                type="text"
-                value={chatMessage}
-                onChange={(e) => setChatMessage(e.target.value)}
-                placeholder={user ? "Posez votre question..." : "Connectez-vous pour chatter"}
-                style={styles.chatInput}
-                disabled={!user}
-              />
-              <button
-                type="submit"
-                style={{
-                  ...styles.chatSendBtn,
-                  opacity: !user ? 0.5 : 1,
-                  cursor: !user ? 'not-allowed' : 'pointer'
-                }}
-                disabled={!user}
-              >
-                ➤
-              </button>
-            </form>
-          </div>
-        </div>
-      </section>
+      <ChatbotSection
+        user={user}
+        chatHistory={chatHistory}
+        chatMessage={chatMessage}
+        setChatMessage={setChatMessage}
+        handleChatSubmit={handleChatSubmit}
+      />
 
       {/* FOOTER */}
       <footer style={styles.footer}>
